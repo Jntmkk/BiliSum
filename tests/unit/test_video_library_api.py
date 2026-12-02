@@ -8,6 +8,7 @@ from video_sum_service.app import app
 from video_sum_service.auth import ACCESS_TOKEN_ENV, AccessTokenManager
 from video_sum_service.repository import SqliteTaskRepository
 from video_sum_service.schemas import VideoAssetRecord
+from video_sum_core.models.tasks import TaskInput, TaskResult, TaskStatus, InputType
 import video_sum_service.app as service_app
 
 
@@ -28,6 +29,49 @@ def add_video(repository: SqliteTaskRepository, canonical_id: str, title: str) -
             source_url=f"https://www.bilibili.com/video/{canonical_id}",
         )
     )
+
+
+def test_library_status_and_summary_use_result_metadata_without_result_json() -> None:
+    repository = create_repository()
+    video = add_video(repository, "BV-summarized", "已生成摘要")
+    task = repository.create_task(
+        TaskInput(input_type=InputType.URL, source=video.source_url, title=video.title),
+        video_id=video.video_id,
+    )
+    repository.update_status(task.task_id, TaskStatus.COMPLETED)
+    repository.save_result(task.task_id, TaskResult(overview="已有摘要"))
+
+    videos, total = repository.query_video_assets(status="summarized", include_result_json=False)
+    assert total == 1
+    assert len(videos) == 1
+    assert videos[0].latest_result is None
+    assert videos[0].to_summary().has_result is True
+
+    unsummarized, unsummarized_total = repository.query_video_assets(
+        status="unsummarized",
+        include_result_json=False,
+    )
+    assert unsummarized_total == 0
+    assert unsummarized == []
+
+
+def test_completed_task_without_output_is_not_a_summary() -> None:
+    repository = create_repository()
+    video = add_video(repository, "BV-no-result", "未产出摘要")
+    task = repository.create_task(
+        TaskInput(input_type=InputType.URL, source=video.source_url, title=video.title),
+        video_id=video.video_id,
+    )
+    repository.update_status(task.task_id, TaskStatus.COMPLETED)
+
+    summarized, summarized_total = repository.query_video_assets(
+        status="summarized",
+        include_result_json=False,
+    )
+    assert summarized_total == 0
+    assert summarized == []
+    unsummarized, _ = repository.query_video_assets(status="unsummarized", include_result_json=False)
+    assert len(unsummarized) == 1
 
 
 def test_video_library_migration_defaults_and_new_video_front_order() -> None:

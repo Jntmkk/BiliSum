@@ -7,6 +7,8 @@ from video_sum_service import app as service_app
 from video_sum_service.repository import SqliteTaskRepository
 from video_sum_service.routers import videos as videos_router
 from video_sum_service.schemas import VideoAssetRecord, VideoPageOptionResponse
+from fastapi import HTTPException
+import pytest
 
 
 class _FakeYoutubeDL:
@@ -21,6 +23,18 @@ class _FakeYoutubeDL:
 
     def extract_info(self, url: str, download: bool = False) -> dict[str, object]:
         return self._payload
+
+
+def test_unavailable_video_is_a_user_error_not_a_server_exception(monkeypatch) -> None:
+    class UnavailableVideo(_FakeYoutubeDL):
+        def extract_info(self, url: str, download: bool = False) -> dict[str, object]:
+            raise service_app.video_assets.DownloadError("[BiliBili] 1GJ411x7h7: This video may be deleted or geo-restricted.")
+
+    monkeypatch.setattr(service_app.video_assets, "YoutubeDL", lambda options: UnavailableVideo({}))
+    with pytest.raises(HTTPException) as error:
+        service_app.video_assets.extract_video_info("https://www.bilibili.com/video/BV1GJ411x7h7")
+    assert error.value.status_code == 400
+    assert "无法访问" in error.value.detail
 
 
 def test_normalize_video_url_preserves_requested_page() -> None:
