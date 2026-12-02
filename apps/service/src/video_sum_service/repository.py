@@ -36,7 +36,7 @@ _ACTIVE_STATUSES = {TaskStatus.QUEUED, TaskStatus.RUNNING}
 def _matches_video_status(video: VideoAssetRecord, status: str) -> bool:
     """状态筛选语义与移动端 features/library.ts:matchesStatus 完全一致。"""
     active = video.latest_status in _ACTIVE_STATUSES
-    has_result = video.latest_result is not None
+    has_result = video.latest_result is not None or video.has_result is True
     if status == "summarized":
         return has_result
     if status == "unsummarized":
@@ -567,7 +567,7 @@ class TaskRepository:
         return base, f"{base}?p=%"
 
     def _select_video_columns(self, prefix: str = "v", *, include_result_json: bool = True) -> str:
-        result_col = ", r.result_json AS latest_result_json" if include_result_json else ", NULL AS latest_result_json"
+        result_col = ", r.result_json AS latest_result_json" if include_result_json else ", NULL AS latest_result_json, EXISTS (SELECT 1 FROM task_results successful WHERE successful.task_id = v.latest_task_id) AS has_result"
         return f"""
                     {prefix}.video_id, {prefix}.canonical_id, {prefix}.platform, {prefix}.title, {prefix}.source_url, {prefix}.cover_url, {prefix}.duration,
                     {prefix}.page_catalog_json,
@@ -3671,6 +3671,7 @@ class TaskRepository:
             latest_task_duration_seconds=float(row["latest_task_duration_seconds"]) if row["latest_task_duration_seconds"] is not None else None,
             last_summary_at=datetime.fromisoformat(row["last_summary_at"]) if row["last_summary_at"] else None,
             latest_result=latest_result,
+            has_result=bool(row["has_result"]) if not has_result_json else latest_result is not None,
             latest_error_message=row["latest_error_message"],
             is_favorite=bool(row["is_favorite"]),
             favorite_updated_at=datetime.fromisoformat(row["favorite_updated_at"]) if row["favorite_updated_at"] else None,

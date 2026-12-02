@@ -184,7 +184,19 @@ def extract_video_info(url: str, *, extract_flat: bool = False) -> dict[str, obj
                     "请稍后重试、切换网络，或通过 BiliSum 的 B 站登录窗口捕获登录态。"
                 ),
             ) from exc
-        raise
+        unavailable_messages = (
+            "may be deleted or geo-restricted",
+            "Video unavailable",
+            "Private video",
+            "This video is not available",
+        )
+        if any(message_part.lower() in message.lower() for message_part in unavailable_messages):
+            raise HTTPException(
+                status_code=400,
+                detail="视频无法访问，可能已删除、设为私密或受地区限制。请检查链接，或更换可公开访问的视频。",
+            ) from exc
+        logger.warning("yt-dlp video resolution failed url=%s error=%s", url, message)
+        raise HTTPException(status_code=502, detail="视频解析失败，请稍后重试或检查网络与登录态配置。") from exc
     if not isinstance(info, dict):
         raise HTTPException(status_code=400, detail="无法读取视频信息。")
     return info

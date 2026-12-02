@@ -309,6 +309,7 @@ class VideoAssetRecord(BaseModel):
     latest_task_duration_seconds: float | None = None
     last_summary_at: datetime | None = None
     latest_result: TaskResult | None = None
+    has_result: bool | None = None
     latest_error_message: str | None = None
     is_favorite: bool = False
     favorite_updated_at: datetime | None = None
@@ -339,7 +340,7 @@ class VideoAssetRecord(BaseModel):
             latest_task_completed_at=self.latest_task_completed_at,
             latest_task_duration_seconds=self.latest_task_duration_seconds,
             last_summary_at=self.last_summary_at,
-            has_result=self.latest_result is not None,
+            has_result=self.latest_result is not None or self.has_result is True,
             is_favorite=self.is_favorite,
             favorite_updated_at=self.favorite_updated_at,
             folder_id=self.folder_id,
